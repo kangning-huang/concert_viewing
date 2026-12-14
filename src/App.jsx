@@ -8,7 +8,7 @@ import { seatMetrics } from "./metrics.js";
 
 const LAND_MS = 200;
 const params = new URLSearchParams(window.location.search);
-const CITY_PATH = { nest: "beijing", wuxi: "wuxi", ganzhou: "ganzhou", kunming: "kunming" };
+const CITY_PATH = { nest: "beijing", wuxi: "wuxi", ganzhou: "ganzhou", kunming: "kunming", sanya: "sanya" };
 const pathVenue = Object.entries(CITY_PATH).find(([, slug]) => new RegExp(`/${slug}/?$`).test(location.pathname))?.[0] ?? null;
 const venue = VENUES[params.get("venue") ?? pathVenue] ?? VENUES.nest;
 const hero = params.has("cam");
@@ -21,6 +21,7 @@ const CITIES = [
   { id: "wuxi", label: "无锡站" },
   { id: "ganzhou", label: "赣州站" },
   { id: "kunming", label: "昆明站" },
+  { id: "sanya", label: "三亚站" },
 ];
 
 // phase: map → flyin → land → pov → flyout → map

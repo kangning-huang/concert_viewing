@@ -204,4 +204,43 @@ This closes the seat-map row for broker 贴脸 / 黄金角 links. It does **not*
 
 **[K1]** 大麦网 昆明站票页, item 1094660857964. https://detail.damai.cn/item.htm?id=1094660857964
 
-Last updated: 2026-11-18 (Ganzhou and Kunming preview bowls added; heights remain UNKNOWN).
+## Sanya · 三亚市体育中心白鹭体育场
+
+Not 厦门奥林匹克体育中心白鹭体育场. Show on the official map: 2027-01-09 and 2027-01-10 (two nights). The 2026-11-22 research note of three nights is superseded by the map and by 三亚市旅游发展局.
+
+| Param | Value | Source | Status |
+|-------|-------|--------|--------|
+| Seating capacity | 45,000 | As-built / award sources [S1][S2][S3][S6] | CITED |
+| Design-phase capacity | ~40,000 | Guoao 2019, superseded by the as-built 45,000 [S7] | CITED (superseded) |
+| Building / floor area | 86,000 m² | [S1][S2][S3][S6] | CITED |
+| Building height | 46.30 m | [S1][S2]. Roof / building height, **not** top-row seating height | CITED |
+| Seating tiers | Two decks, 低层看台 and 高层看台 | [S2], confirmed by the official map (inner 100s + side inner green, outer 200s + side outer blue/rose) | CITED |
+| Steel-structure plan | 304 m × 268 m | [S1]. Upper bound on the bowl. Not used as the seating ring | CITED |
+| Cable-roof plan | 261.8 m × 224 m | [S3] | CITED |
+| Inner-roof cantilever | 45 m | [S6] | CITED |
+| Ring-cable heights | upper 46 m, lower 29 m | [S3]. Cable elevations, **not** seat heights. The model uses 46.30 m as the upper ring and 29 m as the lower ring | CITED |
+| Radial cable trusses | 52 | [S3] | CITED |
+| Track | Standard 400 m, 9 lanes, design intent | [S7]. No as-built lane-count certificate in the research | CITED (design intent). Lane count NEEDS_CONFIRM |
+| Infield / kerb plan | half-axes [78.395, 36.20] m | DERIVED from standard 400 m geometry (straights 84.39 m, kerb radius 36.20 m). Not a site survey. Pitch metres stay UNKNOWN | DERIVED |
+| Track outer (9 lanes) | half-axes [89.375, 47.18] m | DERIVED: kerb 36.20 + 9 × 1.22 = 47.18; long half-axis 84.39/2 + 47.18. Not Ganzhou's 8-lane [88.155, 45.96] | DERIVED |
+| Apron, stand inner | +3 m → [92.375, 50.18] m | Modelling allowance. No cited apron | UNKNOWN (allowance) |
+| 3D outer seating ring | half-axes [130.9, 112.0] m | DERIVED upper bound from the cited cable-roof plan. Last row vs roof edge is UNKNOWN. Inside the 304 × 268 m steel box. Map pixel aspect is not copied into the 3D plan | DERIVED from [S3] |
+| **Top / rear row height** | — | No cited section | UNKNOWN |
+| **Tier elevation breaks / rake** | — | No cited section | UNKNOWN |
+| Heights used in the preview model | lower 2.5–10.5 m, upper 12.5–20.5 m | **UNKNOWN modelling placeholders.** Back wall stays under the cited 29 m lower ring cable. Not 29 m, not 46.30 m, not copied from Wuxi, Nest, Ganzhou, or Kunming | UNKNOWN |
+| Roof in the preview model | spoke wheel: outer [130.9, 112], cantilever 45 m, upper ring 46.30 m, lower ring 29 m, 52 radials | Cited dimensions. Membrane and façade stripe are schematic; 972 façade units are not drawn individually | CITED dimensions, schematic form |
+| Seat colours | lower 沙滩 (orange→yellow→white), upper 蓝天 (white→light blue→blue) | [S2]. One RGB per deck is a qualitative stand-in, not a measured swatch | CITED (qualitative) |
+| Concert stage | Central stage, kit `joker_xue_2026` | Shared kit. LED title uses meta.title 三亚站 and meta.ledDate 2027.01.09 | STAGE_VIA_SHARED_KIT |
+| Official seat map | `assets/refs/web/sanya/official_seatmap_2026-12-10.jpg` (1080×771) | Published 2026-12-10 by 三亚旅文 / 三亚市旅游发展局 with the presale announcement. Same tour template as the Damai Ganzhou/Kunming maps (JOKER XUE 万兽之王, 三亚站, 2027 01.09 01.10, eight-price legend including ¥1117). Damai is 票务总代理; item 1102089042512. The item page was captcha-blocked here, so no sharper same-map alicdn 票区图 was substituted. A is at the **bottom** (主席台 / 贵宾席 side). Grey corner blocks are not on sale and have no hotspot | CITED |
+
+**[S1]** 海南日报 via 界面新闻, 2020-06-07. 钢结构 304 × 268 m; 8.6万 m²; 建筑高度 46.30 m; 4.5万座. https://www.jiemian.com/article/4489555.html
+
+**[S2]** 南海网, 2021-01-15. 46.3 m, 4.5万座, 低层/高层看台配色. https://www.hinews.cn/news/system/2021/01/15/032493235.shtml
+
+**[S3]** 北京城建集团, 2020-09-02. 索结构屋顶 261.8 × 224 m; 上环索 46 m、下环索 29 m; 52榀径向索桁架. https://www.bucg.com/xwxx/qydt/20200902/18895.shtml
+
+**[S6]** Institution of Structural Engineers, Structural Awards 2022. 86,000 m², 45,000 seats, 45 m inner cantilever. https://www.istructe.org/structural-awards/projects/2022/the-stadium-of-sanya-international-sports-industry/
+
+**[S7]** 国奥集团, 2019-11-18. Design intent: 9-lane standard 400 m track. Capacity figure in this article is the superseded 4万. https://www.guoao.com.cn/index.php?a=show&c=index&catid=14&id=580&m=content
+
+Last updated: 2026-12-14 (Sanya preview bowl added; heights remain UNKNOWN). Ganzhou and Kunming rows above are unchanged.
