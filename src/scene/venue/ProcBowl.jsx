@@ -365,6 +365,28 @@ function buildStructure(venue, detail) {
       const t0 = (i / S) * Math.PI * 2, t1 = ((i + 1) / S) * Math.PI * 2;
       mb.quad(ringPt(F[0] + 2, F[1] + 2, 46, t0), ringPt(F[0] + 2, F[1] + 2, 46, t1), at(t1, 1, -1.5), at(t0, 1, -1.5), [0.3, 0.34, 0.35], { out: true, glow: [0.01, 0.013, 0.018] });
     }
+  } else if (roof.type === "cable") {
+    // Sanya spoke-wheel roof. Every metre here is cited for this stadium:
+    //   outer plan  — cable roof 261.8 × 224 m (half-axes roof.outer)
+    //   inward      — 45 m inner cantilever
+    //   top         — 46.30 m building height / upper ring cable
+    //   innerY      — 29 m lower ring cable (a roof cable, not a seat height)
+    //   radials     — 52 radial cable trusses
+    // The membrane surface and the façade stripe are schematic. 972 cited façade
+    // units are not drawn one by one.
+    const [ra, rb] = roof.outer, inward = roof.inward, yOut = roof.top, yIn = roof.innerY;
+    const ia = ra - inward, ib = rb - inward;
+    const STEEL = [0.56, 0.62, 0.64], MEM = [0.78, 0.8, 0.76];
+    band({ a: ia, b: ib, y: yIn }, { a: ra, b: rb, y: yOut }, MEM, { two: true, roof: true, light: 0.08 });
+    band({ a: ia, b: ib, y: yIn - 0.6 }, { a: ia, b: ib, y: yIn + 0.5 }, STEEL, { two: true, roof: true });
+    band({ a: ra, b: rb, y: yOut - 0.4 }, { a: ra + 0.5, b: rb + 0.5, y: yOut + 0.3 }, STEEL, { two: true, roof: true });
+    const N = roof.radials;
+    for (let i = 0; i < N; i++) {
+      const th = (i / N) * Math.PI * 2;
+      const [xi, zi] = bowlPoint(0, ia, ib, th), [xo, zo] = bowlPoint(0, ra, rb, th);
+      mb.beam([xi, yIn, zi], [xo, yOut, zo], 0.35, 0.55, STEEL, { roof: true });
+    }
+    band({ a: ra, b: rb, y: 0 }, { a: ra + 1.2, b: rb + 1.2, y: yOut }, (i) => (i % 6 === 0 ? [0.72, 0.78, 0.82] : [0.16, 0.2, 0.24]), { out: true });
   } else if (roof.type === "cantilever") {
     // CITED: max height 59.7 m, inward cantilever 39 m (Ganzhou). Form is schematic;
     // truss count is not cited and is not drawn as a counted array.

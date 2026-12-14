@@ -1,5 +1,6 @@
 import gzHot from "./ui/damai/ganzhouDamaiHotspots.json" with { type: "json" };
 import kmHot from "./ui/damai/kunmingDamaiHotspots.json" with { type: "json" };
+import syHot from "./ui/damai/sanyaDamaiHotspots.json" with { type: "json" };
 // Venue data — reconstructed 1:1 from the c941445 bundle.
 // Each section is individually pickable; picking a section flies the camera to
 // that section's seat point (`seat`).
@@ -213,8 +214,8 @@ const WUXI_BOWL = {
 // Heights are UNKNOWN modelling placeholders and are not surveyed.
 
 
-const COLORS = { red: "#e8605f", peach: "#f2b58f", yellow: "#eddc5c", lavender: "#b7a3dc", green: "#a8cf78", blue: "#7fb6e6", rose: "#e0718f", unsold: "#34363f" };
-const PRICES = { red: 1717, peach: 1517, yellow: 1317, lavender: 917, green: 717, blue: 517, rose: 317 };
+const COLORS = { red: "#e8605f", peach: "#f2b58f", yellow: "#eddc5c", violet: "#8c8aef", lavender: "#b7a3dc", green: "#a8cf78", blue: "#7fb6e6", rose: "#e0718f", unsold: "#34363f" };
+const PRICES = { red: 1717, peach: 1517, yellow: 1317, violet: 1117, lavender: 917, green: 717, blue: 517, rose: 317 };
 
 // Same deck as Wuxi — one shared stage kit.
 export const TOUR_STAGE = { halfX: 46.5, halfZ: 26.5, height: 36 };
@@ -259,6 +260,42 @@ const kmRing = (t0, t1, y) => {
 const KM_TIERS = {
   lower: kmRing(0.73, 0.872, [2, 11]),
   upper: kmRing(0.878, 1.03, [13, 22]),
+};
+
+// ---- Sanya · 三亚市体育中心白鹭体育场 ---------------------------------------
+// Plan numbers are CITED / DERIVED in docs/refs/BOWL_PARAMS.md. Heights are UNKNOWN
+// modelling placeholders, kept under the cited 29 m lower ring cable. Not surveyed,
+// and not the Ganzhou or Kunming stacks.
+//
+// Track (DERIVED from the cited design intent of a standard 400 m, 9-lane track [S7];
+// as-built lane count is NEEDS_CONFIRM, so this is NOT Ganzhou's 8-lane outer):
+// straights 84.39 m, kerb radius 36.20 m, 9 × 1.22 m = 10.98 m.
+// outer half-axes [84.39/2 + 47.18, 47.18] = [89.375, 47.18].
+// Infield (inside the kerb) half-axes [84.39/2 + 36.20, 36.20] = [78.395, 36.20].
+// Pitch metres are UNKNOWN — the turf ellipse is the infield, not an invented 105×68.
+const SY_TRACK = [89.375, 47.18];
+const SY_INFIELD = [78.395, 36.2];
+const SY_APRON = 3; // modelling allowance, not a cited apron and not a surveyed height
+const SY_STAND_IN = [SY_TRACK[0] + SY_APRON, SY_TRACK[1] + SY_APRON];
+// Cable-roof plan CITED 261.8 m × 224 m [S3]. Last row vs roof edge is UNKNOWN;
+// the 3D outer ring uses that plan as an upper bound. It stays inside the cited
+// steel-structure box 304 m × 268 m. The map's pixel aspect is not copied into 3D.
+const SY_OUT = [130.9, 112];
+// Rho windows are the eccentric radii of the two decks on the official bitmap
+// (lower 0.68–0.89, upper 0.89–1.12), the same windows scripts/trace_sanya_map.py
+// used for d0/d1. They are fractions of (stand inner → SY_OUT), not a survey.
+const SY_T0 = 0.68, SY_T1 = 1.12;
+const syFrac = (t) => (t - SY_T0) / (SY_T1 - SY_T0);
+const syRing = (t0, t1, y) => {
+  const a = (t) => [SY_STAND_IN[0] + (SY_OUT[0] - SY_STAND_IN[0]) * t, SY_STAND_IN[1] + (SY_OUT[1] - SY_STAND_IN[1]) * t];
+  return { i: a(syFrac(t0)), o: a(syFrac(t1)), y };
+};
+// Heights: UNKNOWN placeholders. Top of the upper tier 20.5 m, so the default back
+// wall (~25 m) stays under the cited 29 m lower ring cable. Not 29 m, not the 46.30 m
+// building height, not copied from another venue.
+const SY_TIERS = {
+  lower: syRing(0.68, 0.89, [2.5, 10.5]),
+  upper: syRing(0.89, 1.12, [12.5, 20.5]),
 };
 
 const SLOTS = 64;
@@ -346,6 +383,19 @@ const kmFloor = damaiFloor(
   ],
   kmHot,
 );
+// Sanya floor letters match the official bitmap: C along the top (−Z), A along the
+// bottom (+Z, 主席台 / 贵宾席 side). Close side blocks are yellow ¥1317, far side
+// blocks are violet ¥1117. Tones below are only the fallback; damaiFloor rewrites
+// them from the traced bitmap, including the peach ¥1517 strip on the far edge of A/C.
+const syFloor = damaiFloor(
+  [
+    ...endBlocks(["C4", "C3", "C2", "C1"], "red", -1),
+    ...endBlocks(["A1", "A2", "A3", "A4"], "red", +1),
+    ...sideBlocks(["D1", "D2"], ["D3", "D4"], "yellow", "violet", -1),
+    ...sideBlocks(["B2", "B1"], ["B4", "B3"], "yellow", "violet", +1),
+  ],
+  syHot,
+);
 
 function sectorPoints(t, a0, a1, d0, d1) {
   const wrap = (x) => ((x + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
@@ -403,21 +453,22 @@ function crowdBands(tiers) {
   });
 }
 
-function bowlSpec(tiers, roof, fieldOuter) {
+function bowlSpec(tiers, roof, field) {
   return {
     eps: 0,
     slots: SLOTS,
     slotBase: 0,
     theta: thetaOf,
     tiers: Object.entries(tiers).map(([key, t]) => ({ key, i: t.i, o: t.o, y: t.y })),
-    seatColors: [[0.1, 0.3, 0.29], [0.12, 0.25, 0.34], [0.18, 0.28, 0.37]],
-    field: { turf: [TRACK_OUTER[0] - 9, TRACK_OUTER[1] - 9], track: TRACK_OUTER },
+    seatColors: field?.seatColors ?? [[0.1, 0.3, 0.29], [0.12, 0.25, 0.34], [0.18, 0.28, 0.37]],
+    field: field?.turf ? { turf: field.turf, track: field.track } : { turf: [TRACK_OUTER[0] - 9, TRACK_OUTER[1] - 9], track: TRACK_OUTER },
     roof,
   };
 }
 
 const gzSecs = [...bowlSections(gzHot, GZ_TIERS), ...gzFloor];
 const kmSecs = [...bowlSections(kmHot, KM_TIERS), ...kmFloor];
+const sySecs = [...bowlSections(syHot, SY_TIERS), ...syFloor];
 
 const GANZHOU = {
   id: "ganzhou",
@@ -451,6 +502,32 @@ const KUNMING = {
   barriers: [[0, 28, 96, 0.06], [0, -28, 96, 0.06], [-49, 0, 0.06, 56], [49, 0, 0.06, 56]],
   placeholderRings: Object.values(KM_TIERS).map((t) => ({ inner: t.i, outer: t.o, y: t.y })),
   meta: { title: "昆明站", dates: ["12.19–20　12.25–26"], ledDate: "2026.12.19", place: "昆明拓东体育场", pageTitle: "薛之谦 · 昆明站选座预览", aria: "昆明站座位图" },
+};
+
+// Seat colours are the cited 沙滩 / 蓝天 scheme (南海网), one colour per deck.
+// The RGB is a qualitative stand-in, not a measured swatch.
+const SY_SEAT = [[0.72, 0.45, 0.18], [0.45, 0.62, 0.82], [0.45, 0.62, 0.82]];
+const SANYA = {
+  id: "sanya",
+  sections: sySecs,
+  byId: (id) => sySecs.find((s) => s.id === id),
+  stage: TOUR_STAGE,
+  thresholds: { close: 90, far: 55 },
+  defaultId: "A2",
+  quick: ["A2", "205"],
+  compare: ["A2", "205"],
+  povs: { close: "A2", sweet: "205" },
+  crowdBands: crowdBands(SY_TIERS),
+  bowl: bowlSpec(
+    SY_TIERS,
+    // Cable roof: cited plan, 45 m inward cantilever, upper ring / building height
+    // 46.30 m, lower ring cable 29 m, 52 radial trusses. See ProcBowl roof.type "cable".
+    { type: "cable", outer: SY_OUT, inward: 45, top: 46.3, innerY: 29, radials: 52 },
+    { turf: SY_INFIELD, track: SY_TRACK, seatColors: SY_SEAT },
+  ),
+  barriers: [[0, 28, 96, 0.06], [0, -28, 96, 0.06], [-49, 0, 0.06, 56], [49, 0, 0.06, 56]],
+  placeholderRings: Object.values(SY_TIERS).map((t) => ({ inner: t.i, outer: t.o, y: t.y })),
+  meta: { title: "三亚站", dates: ["01.09–10"], ledDate: "2027.01.09", place: "三亚市体育中心白鹭体育场", pageTitle: "薛之谦 · 三亚站选座预览", aria: "三亚站座位图" },
 };
 
 export const VENUES = {
@@ -494,6 +571,7 @@ export const VENUES = {
   },
   ganzhou: GANZHOU,
   kunming: KUNMING,
+  sanya: SANYA,
 };
 
 export const sectionName = (s) => s.name ?? `${s.id}区`;
