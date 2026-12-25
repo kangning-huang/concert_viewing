@@ -1,101 +1,93 @@
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
+import { SparkRenderer, SplatMesh } from '@sparkjsdev/spark'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import type { QualitySettings, QualityTier } from './quality'
 import { publishStats } from './liveStats'
-import { buildLight, buildStage, type StageBudget } from './splats/buildStage'
-import { LED, PERFORMER } from './splats/dimensions'
-import { buildPerformer } from './splats/performer'
-import { createShowUniforms, updateShow } from './splats/show'
-import { SplatLayer } from './splats/SplatLayer'
+import type { QualitySettings } from './quality'
+import { scanPlacement, scanUrl, type ScanId } from './splatScans'
+import { SplatSurround } from './SplatSurround'
+
+const FADE_SECONDS = 0.7
 
 /**
- * The shared stage kit and its performer as real-time 3D Gaussian splats,
- * generated in code: no meshes and no bitmap textures. Laid out on the same
- * footprint as SharedStage so the two can be compared from any seat.
+ * The stage as a real 3D Gaussian scan of the concert, drawn by Spark.
  *
- * Three draw calls:
- *   1. stage      sorted back to front, alpha blended
- *   2. light      additive beams, haze, halos; needs no order
- *   3. performer  sorted, drawn over the haze so the backlight outlines the figure
+ * The previous scan stays up until the next one has loaded, so changing scan or
+ * quality tier never drops to an empty stadium.
  */
-type Kit = {
-  uniforms: ReturnType<typeof createShowUniforms>
-  stage: SplatLayer
-  light: SplatLayer
-  performer: SplatLayer
-  count: number
-}
-
-function buildKit(budget: StageBudget): Kit {
-  const uniforms = createShowUniforms()
-  const performer = new SplatLayer(buildPerformer(budget.performer), { uniforms, renderOrder: 12 })
-  const light = new SplatLayer(buildLight(budget), { uniforms, renderOrder: 11, additive: true })
-  const stage = new SplatLayer(buildStage(budget, budget.total - light.count - performer.count), { uniforms, renderOrder: 10 })
-  return { uniforms, stage, light, performer, count: stage.count + light.count + performer.count }
-}
-
-/** Kept per tier so flipping between the two stages does not rebuild 100k splats. */
-const kits = new Map<QualityTier, Kit>()
-function kitFor(quality: QualitySettings) {
-  let kit = kits.get(quality.tier)
-  if (!kit) {
-    kit = buildKit({
-      total: quality.splats,
-      performer: quality.performerSplats,
-      beams: quality.splatBeams,
-      haze: quality.splatHaze,
-      imagScreens: quality.imagScreens,
-    })
-    kits.set(quality.tier, kit)
-  }
-  return kit
-}
-
-const PERFORMER_ORIGIN = [PERFORMER.x, PERFORMER.y, PERFORMER.z] as const
-
-export function Stage3DGS({ quality }: { quality: QualitySettings }) {
-  const kit = useMemo(() => kitFor(quality), [quality])
-  const wash = useRef<THREE.PointLight>(null)
+export default function Stage3DGS({ scan, quality }: { scan: ScanId; quality: QualitySettings }) {
+  const gl = useThree((state) => state.gl)
+  const root = useRef<THREE.Group>(null)
+  const shown = useRef<SplatMesh | null>(null)
+  const url = useMemo(() => scanUrl(scan, quality.splatDetail), [scan, quality.splatDetail])
 
   useEffect(() => {
-    publishStats({ splats: kit.count })
+    const group = root.current!
+    // Full-float centres: at stadium distances half floats are as coarse as the splats are small.
+    const spark = new SparkRenderer({ renderer: gl, accumExtSplats: true })
+    group.add(spark)
     return () => {
-      publishStats({ splats: 0 })
-      kit.stage.releaseGpu()
-      kit.light.releaseGpu()
-      kit.performer.releaseGpu()
+      group.remove(spark)
+      spark.dispose()
+      if (shown.current) {
+        group.remove(shown.current)
+        shown.current.dispose()
+        shown.current = null
+      }
+      publishStats({ splats: 0, loading: null })
     }
-  }, [kit])
+  }, [gl])
 
-  useFrame(({ camera, clock }) => {
-    const { uniforms, stage, performer } = kit
-    updateShow(uniforms, clock.elapsedTime)
+  useEffect(() => {
+    const group = root.current!
+    let cancelled = false
+    publishStats({ loading: 0 })
+    const mesh = new SplatMesh({
+      url,
+      extSplats: true,
+      raycastable: false,
+      editable: false,
+      onProgress: ({ loaded, total }) => {
+        if (!cancelled && total > 0) publishStats({ loading: Math.min(loaded / total, 1) })
+      },
+    })
+    const { position, quaternion, scale } = scanPlacement(scan)
+    mesh.position.copy(position)
+    mesh.quaternion.copy(quaternion)
+    mesh.scale.setScalar(scale)
+    mesh.opacity = shown.current ? 1 : 0
 
-    const eye = camera.position
-    const facing = uniforms.uFacing.value
-    facing.set(
-      eye.z >= 0 ? 1 : -1,
-      eye.x >= 0 ? 1 : -1,
-      Math.abs(eye.z) > LED.depth / 2 ? 1 : 0,
-      Math.abs(eye.x) > LED.width / 2 ? 1 : 0,
+    mesh.initialized.then(
+      () => {
+        if (cancelled) return mesh.dispose()
+        if (shown.current) {
+          group.remove(shown.current)
+          shown.current.dispose()
+        }
+        shown.current = mesh
+        group.add(mesh)
+        publishStats({ splats: mesh.numSplats, loading: null })
+      },
+      (error: unknown) => {
+        if (cancelled) return
+        console.error('3DGS scan failed to load', url, error)
+        publishStats({ loading: 'failed' })
+      },
     )
-    stage.sort(eye, facing, quality.splatSortInterval)
-    performer.sort(eye, facing, quality.splatSortInterval, PERFORMER_ORIGIN)
-
-    if (wash.current) {
-      wash.current.color.copy(uniforms.uWash.value)
-      wash.current.intensity = 5000 * uniforms.uGlow.value * (1 + 0.25 * uniforms.uBeat.value)
+    return () => {
+      cancelled = true
     }
+  }, [gl, scan, url])
+
+  useFrame((_, delta) => {
+    const mesh = shown.current
+    if (mesh && mesh.opacity < 1) mesh.opacity = Math.min(1, mesh.opacity + Math.min(delta, 0.1) / FADE_SECONDS)
   })
 
   return (
-    <group>
-      <primitive object={kit.stage.mesh} />
-      <primitive object={kit.light.mesh} />
-      <primitive object={kit.performer.mesh} />
-      {/* The splats emit; this carries their colour onto the stadium geometry. */}
-      <pointLight ref={wash} position={[0, LED.bottom + LED.height / 2, 0]} decay={2} />
-    </group>
+    <>
+      <SplatSurround scan={scan} />
+      <group ref={root} />
+    </>
   )
 }

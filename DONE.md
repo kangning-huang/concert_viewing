@@ -1,61 +1,64 @@
-# 3DGS stage + performer: done
+# 3DGS stage v2: real Apple SHARP scans
 
-Branch `exp/stage-3dgs`, committed locally and **not pushed**. The stage and performer are now real-time
-Gaussian splats, generated in code with no meshes and no bitmap textures. The original stage is one tap away.
+Branch `exp/stage-3dgs`, committed locally and **not pushed**. The v1 particle stage is deleted. The stage is now
+two real Gaussian scans, each made by Apple ml-sharp from one concert photo and drawn with `@sparkjsdev/spark`.
 
-## Splat counts
+## Decide before this goes public
 
-| Tier | Total | Performer | Additive light | Median / p95 frame, 贴脸 | Median / p95 frame, 黄金角 | Pixels |
-|---|---|---|---|---|---|---|
-| ultra | 120,000 | 6,000 | 3,502 | 14.7 / 16.4 ms | 13.3 / 15.4 ms | 2880×1800 |
-| high | 80,000 | 5,000 | 2,385 | 8.9 / 11.3 ms | 7.7 / 9.6 ms | 2160×1350 |
-| medium | 40,000 | 4,000 | 1,258 | 9.4 / 11.0 ms | 6.8 / 7.6 ms | 1800×1125 |
-| low | 18,000 | 3,000 | 907 | 2.7 / 4.9 ms | 2.0 / 3.7 ms | 1440×900 |
+1. **Licence.** Apple releases the SHARP weights and their derivatives for non-commercial research only.
+   `docs/DESIGN.md` describes quotes for a ticket broker. The originally supplied `.splat` files came from SHARP
+   too, so they probably carry the same limit.
+2. **Audience in the picture.** `docs/DESIGN.md` says shipped crops never show audience members and full XHS photos
+   stay out of git. These scans, and the `v2-*.jpg` shots, reproduce whole XHS photos, crowd included.
 
-Totals include the performer and light splats. Frame times: Apple M4, headless Chrome, 1440×900 window at
-DPR 2, vsync off, waiting for the GPU each frame, about 40 frames per row. For comparison, the original stage
-on ultra takes 23.9 ms at 黄金角. Sorting 110k splats takes about 0.7 ms (measured in Node).
+## The scans were regenerated
 
-## Bundle size
+The supplied files had been thinned too far: the face, rim LEDs and lettering were missing at any alignment.
+SHARP was rerun on the same two photos and repacked with `scripts/pack_sharp_splats.py`, which merges
+neighbouring splats where the picture is flat and keeps them where it has detail.
 
-| | Before | After |
-|---|---|---|
-| Main JS | 1,208.41 kB (342.61 gzip) | 1,260.11 kB (362.71 gzip) |
-| PostFx chunk | 18.92 kB (4.62 gzip) | 19.00 kB (4.65 gzip) |
-| CSS | 6.17 kB (2.13 gzip) | 7.27 kB (2.34 gzip) |
+| File in `public/stage/3dgs/` | Source photo | Splats | Size | PSNR vs photo | Supplied file |
+|---|---|---|---|---|---|
+| `stage_226_live_high.splat` | `nest_226_0001.webp` | 596,326 | 19.1 MB | 27.9 dB | 14.7 dB, 8.3 MB |
+| `stage_226_live_mobile.splat` | `nest_226_0001.webp` | 298,644 | 9.6 MB | 25.5 dB | 3.5 MB, not scored |
+| `stage_526_arch_high.splat` | `nest_526_0004.webp` | 588,945 | 18.8 MB | 24.7 dB | 14.4 dB, 8.3 MB |
+| `stage_526_arch_mobile.splat` | `nest_526_0004.webp` | 292,954 | 9.4 MB | 22.2 dB | 3.5 MB, not scored |
 
-## Features
+PSNR is measured from the photographer's position with a 60 px border cropped. Unreduced SHARP output scores 29.3 and 25.7 dB.
 
-- **Renderer:** custom GLSL anisotropic splats, drawn in three calls: sorted stage, unsorted additive light, sorted performer.
-- **Stage:** LED monolith, oval deck and runway, canopy truss with rim lamps, towers, side screens, grass border, moving beams, haze, embers and confetti.
-- **Show:** five looping LED scenes (万兽之王 title, ocean, fire, neon, burst), 12 s each. They also colour the deck, beams and stadium.
-- **Performer:** stylised backlit figure with mic stand, rim light and aura, on a lit platform on the front runway.
-- **HUD:** `3DGS 舞台` / `原版舞台` toggle, `Opus 5.6` badge, live splat count and FPS.
-- **URL options:** `?stage=classic` opens the original stage. `?showtime=5|17|29|41|53` freezes the show on one scene.
+**Files moved:** the four supplied `.splat` files went from `public/stage/3dgs/` to `refs/3dgs_original/`, same names,
+contents unchanged. `refs/` is not in git, so those may be the only copies.
+**Files added:** two 4 KB `*_surround.png` files, blurred from the same photos, which colour the space around each scan.
+
+## What changed
+
+- **Alignment:** OpenCV to three.js flip, stage centred on the field, field of view taken from each photo's EXIF focal length (`src/splatScans.ts`).
+- **HUD:** `3DGS 实景` (default) / `原版舞台`, then `演出现场` / `全景舞美`. Badge, live splat count, FPS, loading progress and a failure message.
+- **Quality:** ultra and high load the high file; medium and low load the mobile file.
+- **Bowl:** in 3DGS mode only a faint light-stick ring is drawn. The scan already contains the real stands, and the solid bowl cut through them.
+- **Post effects:** off in 3DGS mode, because tone mapping would shift the photo's colours.
+- **three.js:** 0.175 to 0.180, which Spark requires.
+- **Unchanged:** `src/SeatMapStart.tsx` and `src/SharedStage.tsx`.
+
+## Differs from the brief
+
+**Orbit is about ±11° sideways and ±4° vertically, not ±35° / ±20°.** One photo holds nothing behind what it shows.
+By 20° the LED corners bend and the towers smear. Wider movement needs a scan built from several photos.
 
 ## Checked on the production build
 
-- TypeScript and Vite: no errors. Vite's existing "chunk larger than 500 kB" warning remains.
-- Browser console: no errors or warnings in any run.
-- Seat map: hotspot → 进入视角 → crossfade → 3D (desktop and phone size), and 选座图 back to the map (phone size).
-- Stage toggle both ways, all four tiers, and the 鸟巢 venue.
-- Sightlines: the tallest field splat reaches 1.19, under the existing 1.2 limit (measured to two sigma).
-- `SharedStage.tsx`, `SeatMapStart.tsx` and `BowlPlaceholder.tsx` are unchanged.
+- TypeScript and Vite: no errors. Vite's "chunk larger than 500 kB" warning remains; Spark loads only when the 3D view opens.
+- Seat map, 进入视角, fly-in, every stage and scan toggle, two quality switches, and back to the map: no console errors or warnings.
+- Slow download shows progress. A missing scan file shows the failure message.
+- 原版舞台 looks the same on three 0.175 and 0.180 (贴脸 and 黄金角, ultra).
+- Orbiting at 1440×900, DPR 2: median 16.7 ms, 95th percentile 17.5 ms, at the 60 Hz cap. Headless Chrome on a Mac.
+- **Not tested:** a real phone, Safari, or a real mobile network. Phone layout was checked only at 390×844 in Chrome.
 
-## Screenshots (`preview-shots/`)
+## Known limits
 
-- `01-tielian-title.jpg`: 贴脸, ultra
-- `02-huangjinjiao-ocean.jpg`: 黄金角, ultra
-- `03-huangjinjiao-fire.jpg`: 黄金角, ultra
-- `04-performer-closeup.jpg`: zoomed in from 全场, ultra
-- `05-tielian-phone.jpg`: 贴脸 at phone size, high
+- 贴脸 is softer than 黄金角 and shows some smearing under the LED box, because it moves in past the photo's own detail.
+- On a portrait phone the photo does not fill the height; the blurred surround covers the rest.
+- `npm audit` reports one critical issue in `cross-spawn` (Windows only, through drei). The same version was there before this work.
+- `preview-shots/01` to `05` still show the deleted v1 stage.
 
-## Worth knowing
-
-- `PROMPTS.md` is empty (0 bytes) in this worktree. I used the 4,352-byte copy in the sibling `concert_viewing_stage_3dgs_astra` folder and opened nothing else there.
-- `refs/` has 23 curated photos; the brief says 24.
-- `refs/`, `BRIEF.md`, `PROMPTS.md` and `start-opus-3dgs.sh` are left uncommitted. `docs/DESIGN.md` says the original photos stay out of git, but `.gitignore` does not cover `refs/`.
-- The performer is at human scale, so only about 40 px tall from 黄金角. The LED and side screens carry the close-up there.
-- Stage dimensions follow the brief and `SharedStage`; they are not surveyed measurements.
-- Not tested on a physical phone. Phone checks used an emulated screen size on the Mac's GPU.
-- The original stage sometimes flashes white squares along its light beams on ultra. The build from before this work does the same, so I left it alone.
+Screenshots: `preview-shots/v2-close.jpg`, `v2-gold.jpg`, `v2-arch.jpg`.

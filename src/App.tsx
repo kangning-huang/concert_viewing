@@ -4,6 +4,7 @@ import { detectInitialTier, maybeDowngrade, settingsFor, type QualityTier } from
 import { Scene } from './Scene'
 import { Hud } from './Hud'
 import { SeatMapStart } from './SeatMapStart'
+import { scanView, type ScanId } from './splatScans'
 
 export type VenueId = 'nest' | 'wuxi'
 export type SeatPreset = '贴脸' | '黄金角' | 'overview'
@@ -27,11 +28,17 @@ function parsePhaseParam(): Phase | null {
   return null
 }
 
-/** `?stage=classic` opens on the original stage; splats are the default. */
+/** `?stage=classic` opens on the original stage; the 3DGS scan is the default. */
 function parseStageParam(): StageMode {
   if (typeof window === 'undefined') return '3dgs'
   const v = new URLSearchParams(window.location.search).get('stage')
   return v === 'classic' || v === '原版' ? 'classic' : '3dgs'
+}
+
+/** `?scan=arch` opens on the full-stage scan; the live show is the default. */
+function parseScanParam(): ScanId {
+  if (typeof window === 'undefined') return 'live'
+  return new URLSearchParams(window.location.search).get('scan') === 'arch' ? 'arch' : 'live'
 }
 
 /** Path /joker-xue-3d/beijing → nest; /wuxi → wuxi. Query ?venue= overrides. */
@@ -84,10 +91,14 @@ export default function App() {
   const [venue, setVenue] = useState<VenueId>(() => parseVenueParam() ?? 'wuxi')
   const [seat, setSeat] = useState<SeatPreset>(() => urlSeat ?? '黄金角')
   const [stage, setStage] = useState<StageMode>(() => parseStageParam())
+  const [scan, setScan] = useState<ScanId>(() => parseScanParam())
   const [tier, setTier] = useState<QualityTier>(() => detectInitialTier())
   const [leaving, setLeaving] = useState(false)
   const quality = useMemo(() => settingsFor(tier), [tier])
-  const initialView = useMemo(() => seatView(seat), [])
+  const initialView = useMemo(
+    () => (stage === '3dgs' ? scanView(scan, seat, window.innerWidth / window.innerHeight) : seatView(seat)),
+    [],
+  )
   const lowWindows = useRef(0)
   const tierPicked = useRef(false)
   const dprCap = stage === '3dgs' ? quality.splatDprCap : quality.dprCap
@@ -140,7 +151,8 @@ export default function App() {
           <Canvas
             dpr={[1, dprCap]}
             shadows
-            gl={{ antialias: tier !== 'low', powerPreference: 'high-performance' }}
+            // MSAA does nothing for splats but cost fill rate.
+            gl={{ antialias: tier !== 'low' && stage === 'classic', powerPreference: 'high-performance' }}
             camera={{ fov: initialView.fov, near: 0.1, far: 2000, position: initialView.eye }}
             style={{ background: '#0b0c12' }}
           >
@@ -149,6 +161,7 @@ export default function App() {
                 venue={venue}
                 seat={seat}
                 stage={stage}
+                scan={scan}
                 quality={quality}
                 onFpsHint={handleFps}
               />
@@ -159,7 +172,9 @@ export default function App() {
             seat={seat}
             tier={tier}
             stage={stage}
+            scan={scan}
             onStage={setStage}
+            onScan={setScan}
             onVenue={setVenue}
             onSeat={setSeat}
             onTier={pickTier}
