@@ -4,8 +4,10 @@ import { lazy, Suspense, useEffect, useMemo, useRef, type RefObject } from 'reac
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import type { QualitySettings } from './quality'
-import { seatView, type SeatPreset, type VenueId } from './App'
+import { seatView, type SeatPreset, type StageMode, type VenueId } from './App'
 import { SharedStage } from './SharedStage'
+import { Stage3DGS } from './Stage3DGS'
+import { publishStats } from './liveStats'
 import { BowlPlaceholder } from './BowlPlaceholder'
 import { skyTexture } from './stageTextures'
 
@@ -14,6 +16,7 @@ const PostFx = lazy(() => import('./PostFx'))
 type Props = {
   venue: VenueId
   seat: SeatPreset
+  stage: StageMode
   quality: QualitySettings
   onFpsHint: (fps: number) => void
 }
@@ -105,13 +108,13 @@ function SeatCamera({ seat, controls }: { seat: SeatPreset; controls: RefObject<
 const FPS_WINDOW_SECONDS = 1.5
 const FPS_GRACE_SECONDS = 1.5
 
-/** Reports average FPS, ignoring the shader-compile hitch after a tier change. */
-function FpsMonitor({ tier, onFps }: { tier: QualitySettings['tier']; onFps: (fps: number) => void }) {
+/** Reports average FPS, ignoring the shader-compile hitch after a tier or stage change. */
+function FpsMonitor({ tier, stage, onFps }: { tier: QualitySettings['tier']; stage: StageMode; onFps: (fps: number) => void }) {
   const sample = useRef({ grace: FPS_GRACE_SECONDS, time: 0, frames: 0 })
 
   useEffect(() => {
     sample.current = { grace: FPS_GRACE_SECONDS, time: 0, frames: 0 }
-  }, [tier])
+  }, [tier, stage])
 
   useFrame((_, delta) => {
     const current = sample.current
@@ -132,6 +135,23 @@ function FpsMonitor({ tier, onFps }: { tier: QualitySettings['tier']; onFps: (fp
       current.time = 0
       current.frames = 0
     }
+  })
+  return null
+}
+
+const READOUT_SECONDS = 0.5
+
+/** Feeds the HUD. Separate from FpsMonitor, whose slower windows drive the tier downgrade. */
+function FpsReadout() {
+  const sample = useRef({ time: 0, frames: 0 })
+  useFrame((_, delta) => {
+    const current = sample.current
+    current.time += delta
+    current.frames += 1
+    if (current.time < READOUT_SECONDS) return
+    publishStats({ fps: Math.round(current.frames / current.time) })
+    current.time = 0
+    current.frames = 0
   })
   return null
 }
@@ -169,41 +189,49 @@ function Sky() {
   )
 }
 
+/** Splats are already soft and carry HDR cores, so they take a wider bloom. */
+const SPLAT_BLOOM = { strength: 0.4, radius: 0.6, threshold: 1 }
+
 /** Shared stage is photo-grounded; the bowl stays a non-metric placeholder until cited. */
-export function Scene({ venue, seat, quality, onFpsHint }: Props) {
+export function Scene({ venue, seat, stage, quality, onFpsHint }: Props) {
   const controls = useRef<OrbitControlsImpl>(null)
+  const splats = stage === '3dgs'
   return (
     <>
       <color attach="background" args={['#0b0c12']} />
       <fog attach="fog" args={['#0b0c12', 90, 260]} />
       <Sky />
       {/* Night show: emissives and baked spill carry the image; realtime light stays dim. */}
-      <hemisphereLight args={['#5f73c8', '#141022', 0.45]} />
-      <directionalLight
-        castShadow={quality.shadows}
-        position={[0, 24, 70]}
-        intensity={1.5}
-        color="#b9c8ff"
-        shadow-mapSize-width={quality.shadowMapSize}
-        shadow-mapSize-height={quality.shadowMapSize}
-        shadow-camera-left={-45}
-        shadow-camera-right={45}
-        shadow-camera-top={40}
-        shadow-camera-bottom={-20}
-        shadow-camera-near={10}
-        shadow-camera-far={140}
-        shadow-bias={-0.0006}
-      />
-      <SharedStage kitId="joker_xue_2026" quality={quality} />
+      {/* With splats on, house lights go down and the stage's own wash lights the stadium. */}
+      <hemisphereLight args={['#5f73c8', '#141022', splats ? 0.14 : 0.45]} />
+      {splats ? null : (
+        <directionalLight
+          castShadow={quality.shadows}
+          position={[0, 24, 70]}
+          intensity={1.5}
+          color="#b9c8ff"
+          shadow-mapSize-width={quality.shadowMapSize}
+          shadow-mapSize-height={quality.shadowMapSize}
+          shadow-camera-left={-45}
+          shadow-camera-right={45}
+          shadow-camera-top={40}
+          shadow-camera-bottom={-20}
+          shadow-camera-near={10}
+          shadow-camera-far={140}
+          shadow-bias={-0.0006}
+        />
+      )}
+      {splats ? <Stage3DGS quality={quality} /> : <SharedStage kitId="joker_xue_2026" quality={quality} />}
       <BowlPlaceholder venue={venue} quality={quality} />
       <OrbitControls ref={controls} target={[0, 6, 0]} />
       <SeatCamera seat={seat} controls={controls} />
-      <FpsMonitor tier={quality.tier} onFps={onFpsHint} />
-      {quality.shadows ? <StaticShadows quality={quality} /> : null}
-      {quality.env ? <StageProbe /> : null}
+      <FpsMonitor tier={quality.tier} stage={stage} onFps={onFpsHint} />
+      <FpsReadout />
+      {quality.shadows && !splats ? <StaticShadows quality={quality} /> : null}
+      {quality.env && !splats ? <StageProbe /> : null}
       {quality.postFx ? (
         <Suspense fallback={null}>
-          <PostFx msaa={quality.msaa} />
+          {splats ? <PostFx msaa={0} bloom={SPLAT_BLOOM} /> : <PostFx msaa={quality.msaa} />}
         </Suspense>
       ) : null}
     </>

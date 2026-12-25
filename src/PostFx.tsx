@@ -6,8 +6,15 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 
-/** Restrained bloom for LEDs and bulbs. Lazy-loaded; never mounted on Medium/Low. */
-export default function PostFx({ msaa }: { msaa: number }) {
+type Props = {
+  msaa: number
+  bloom?: { strength: number; radius: number; threshold: number }
+}
+
+const RESTRAINED = { strength: 0.34, radius: 0.55, threshold: 0.92 }
+
+/** Bloom for LEDs and bulbs, restrained by default. Lazy-loaded; never mounted on Medium/Low. */
+export default function PostFx({ msaa, bloom = RESTRAINED }: Props) {
   const gl = useThree((state) => state.gl)
   const scene = useThree((state) => state.scene)
   const camera = useThree((state) => state.camera)
@@ -18,10 +25,10 @@ export default function PostFx({ msaa }: { msaa: number }) {
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: msaa })
     const next = new EffectComposer(gl, target)
     next.addPass(new RenderPass(scene, camera))
-    next.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.34, 0.55, 0.92))
+    next.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), bloom.strength, bloom.radius, bloom.threshold))
     next.addPass(new OutputPass())
     return next
-  }, [gl, scene, camera, msaa])
+  }, [gl, scene, camera, msaa, bloom])
 
   useEffect(() => {
     composer.setPixelRatio(dpr)

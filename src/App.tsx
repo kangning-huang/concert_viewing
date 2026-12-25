@@ -8,6 +8,8 @@ import { SeatMapStart } from './SeatMapStart'
 export type VenueId = 'nest' | 'wuxi'
 export type SeatPreset = '贴脸' | '黄金角' | 'overview'
 export type Phase = 'map' | 'view'
+/** Which build of the shared stage kit is on screen. */
+export type StageMode = '3dgs' | 'classic'
 
 function parseSeatParam(): SeatPreset | null {
   if (typeof window === 'undefined') return null
@@ -23,6 +25,13 @@ function parsePhaseParam(): Phase | null {
   const v = new URLSearchParams(window.location.search).get('view')
   if (v === '1' || v === 'true' || v === '3d') return 'view'
   return null
+}
+
+/** `?stage=classic` opens on the original stage; splats are the default. */
+function parseStageParam(): StageMode {
+  if (typeof window === 'undefined') return '3dgs'
+  const v = new URLSearchParams(window.location.search).get('stage')
+  return v === 'classic' || v === '原版' ? 'classic' : '3dgs'
 }
 
 /** Path /joker-xue-3d/beijing → nest; /wuxi → wuxi. Query ?venue= overrides. */
@@ -74,12 +83,14 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>(() => (parsePhaseParam() && urlSeat ? 'view' : 'map'))
   const [venue, setVenue] = useState<VenueId>(() => parseVenueParam() ?? 'wuxi')
   const [seat, setSeat] = useState<SeatPreset>(() => urlSeat ?? '黄金角')
+  const [stage, setStage] = useState<StageMode>(() => parseStageParam())
   const [tier, setTier] = useState<QualityTier>(() => detectInitialTier())
   const [leaving, setLeaving] = useState(false)
   const quality = useMemo(() => settingsFor(tier), [tier])
   const initialView = useMemo(() => seatView(seat), [])
   const lowWindows = useRef(0)
   const tierPicked = useRef(false)
+  const dprCap = stage === '3dgs' ? quality.splatDprCap : quality.dprCap
 
   useEffect(() => {
     document.body.dataset.phase = phase
@@ -127,7 +138,7 @@ export default function App() {
       {phase === 'view' || leaving ? (
         <>
           <Canvas
-            dpr={[1, quality.dprCap]}
+            dpr={[1, dprCap]}
             shadows
             gl={{ antialias: tier !== 'low', powerPreference: 'high-performance' }}
             camera={{ fov: initialView.fov, near: 0.1, far: 2000, position: initialView.eye }}
@@ -137,6 +148,7 @@ export default function App() {
               <Scene
                 venue={venue}
                 seat={seat}
+                stage={stage}
                 quality={quality}
                 onFpsHint={handleFps}
               />
@@ -146,6 +158,8 @@ export default function App() {
             venue={venue}
             seat={seat}
             tier={tier}
+            stage={stage}
+            onStage={setStage}
             onVenue={setVenue}
             onSeat={setSeat}
             onTier={pickTier}
