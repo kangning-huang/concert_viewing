@@ -1,3 +1,4 @@
+import type { Mode, Status } from './Performer'
 import { Canvas } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { detectInitialTier, maybeDowngrade, settingsFor, type QualityTier } from './quality'
@@ -6,7 +7,7 @@ import { Hud } from './Hud'
 import { SeatMapStart } from './SeatMapStart'
 
 export type VenueId = 'nest' | 'wuxi'
-export type SeatPreset = '贴脸' | '黄金角' | 'overview'
+export type SeatPreset = '贴脸' | '黄金角' | 'overview' | number
 export type Phase = 'map' | 'view'
 
 function parseSeatParam(): SeatPreset | null {
@@ -56,11 +57,17 @@ export type SeatView = {
  * 黄金角: unchanged placeholder elevation; revisit after the Wuxi remesh.
  */
 export function seatView(seat: SeatPreset): SeatView {
+  if (typeof seat === 'number') {
+    const row = Math.floor(seat / 32)
+    const angle = seat % 32 * Math.PI / 16
+    const radius = 43 + row * 10
+    return { eye: [Math.sin(angle)*radius, 8 + row*6, Math.cos(angle)*radius], target: [0,14,0], fov: 56-row*4, portraitFov: 78, lookAround: true }
+  }
   switch (seat) {
     case '贴脸':
       return { eye: [0, 1.65, 29], target: [0, 14, 0], fov: 58, portraitFov: 70, lookAround: true }
     case '黄金角':
-      return { eye: [42, 18, 38], target: [0, 13, 0], fov: 50, portraitFov: 72, lookAround: true }
+      return { eye: [35, 18, 52], target: [0, 13, 0], fov: 43, portraitFov: 72, lookAround: true }
     default:
       return { eye: [0, 55, 95], target: [0, 4, 0], fov: 50, portraitFov: 66, lookAround: false }
   }
@@ -78,6 +85,18 @@ export default function App() {
   const [leaving, setLeaving] = useState(false)
   const quality = useMemo(() => settingsFor(tier), [tier])
   const initialView = useMemo(() => seatView(seat), [])
+  const [mode, setMode] = useState<Mode>(null)
+  const [preset, resetPreset] = useState(0)
+  const [status, report] = useState<Status>('loading')
+  function enter() {
+    report('loading')
+    setMode('全景')
+  }
+  useEffect(() => {
+    function escape(e: KeyboardEvent) { if (e.key === 'Escape') setMode(null) }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [])
   const lowWindows = useRef(0)
   const tierPicked = useRef(false)
 
@@ -101,7 +120,7 @@ export default function App() {
   }
 
   function handleFps(fps: number) {
-    if (tierPicked.current) return
+    if (mode || tierPicked.current) return
     lowWindows.current = fps < 45 ? lowWindows.current + 1 : 0
     if (lowWindows.current < LOW_FPS_WINDOWS) return
     lowWindows.current = 0
@@ -134,7 +153,7 @@ export default function App() {
             style={{ background: '#0b0c12' }}
           >
             <Suspense fallback={null}>
-              <Scene
+              <Scene preset={preset} mode={mode} ready={status === 'ready'} enter={enter} report={report}
                 venue={venue}
                 seat={seat}
                 quality={quality}
@@ -142,6 +161,13 @@ export default function App() {
               />
             </Suspense>
           </Canvas>
+          {mode ? <>
+            <button className="return" onClick={() => setMode(null)}>←　返回看台视角</button>
+            {status !== 'ready' && <div className="loading" role="status">{status === 'loading' ? '正在加载薛之谦 3DGS 狐狸造型…' : '加载失败，请返回看台重试'}</div>}
+            <div className="angles">{(['全景','近颜','背面'] as const).map(m =>
+              <button key={m} aria-pressed={mode === m} onClick={() => { setMode(m); resetPreset(n => n+1) }}>{m}</button>)}</div>
+          </> : <>
+          <button className="zoom" onClick={enter}>放大看薛之谦　·　3DGS</button>
           <Hud
             venue={venue}
             seat={seat}
@@ -150,7 +176,7 @@ export default function App() {
             onSeat={setSeat}
             onTier={pickTier}
             onBackMap={backToMap}
-          />
+          /></> }
         </>
       ) : null}
     </div>

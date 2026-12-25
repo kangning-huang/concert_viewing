@@ -16,7 +16,7 @@ export function Hud({ venue, seat, tier, onVenue, onSeat, onTier, onBackMap }: P
   return (
     <div className="hud">
       <div className="hud-meta">
-        {venue === 'wuxi' ? '无锡奥体 · 万兽之王' : '鸟巢 · 效果演示'} · {seat} · {tier}
+        {venue === 'wuxi' ? '无锡奥体 · 万兽之王' : '鸟巢 · 效果演示'} · {typeof seat === 'number' ? '模拟席 ' + (seat+1) : seat} · {tier}
       </div>
       <div className="hud-chips">
         {onBackMap ? (
@@ -39,6 +39,10 @@ export function Hud({ venue, seat, tier, onVenue, onSeat, onTier, onBackMap }: P
         <Chip active={seat === 'overview'} onClick={() => onSeat('overview')}>
           全场
         </Chip>
+        <select className="chip" aria-label="模拟席位" value={typeof seat === 'number' ? seat : ''} onChange={e => onSeat(Number(e.target.value))}>
+          <option value="" disabled>模拟席位</option>
+          {Array.from({ length: 160 }, (_, i) => <option key={i} value={i}>模拟 {Math.floor(i/32)+1} 层 · {i%32+1} 区</option>)}
+        </select>
         {(['ultra', 'high', 'medium', 'low'] as QualityTier[]).map((t) => (
           <Chip key={t} active={tier === t} onClick={() => onTier(t)}>
             {t}

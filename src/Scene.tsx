@@ -1,3 +1,4 @@
+import { Performer, floor, type Mode, type Status } from './Performer'
 import { Environment, Lightformer, OrbitControls } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { lazy, Suspense, useEffect, useMemo, useRef, type RefObject } from 'react'
@@ -12,6 +13,11 @@ import { skyTexture } from './stageTextures'
 const PostFx = lazy(() => import('./PostFx'))
 
 type Props = {
+  preset: number
+  mode: Mode
+  ready: boolean
+  enter: () => void
+  report: (status: Status) => void
   venue: VenueId
   seat: SeatPreset
   quality: QualitySettings
@@ -41,11 +47,15 @@ function easeInOutCubic(t: number) {
 }
 
 /** Fly from wherever the camera is to the seat, then hand over to the controls. */
-function SeatCamera({ seat, controls }: { seat: SeatPreset; controls: RefObject<OrbitControlsImpl | null> }) {
+function SeatCamera({ seat, controls, mode, preset }: { preset: number; mode: Mode; seat: SeatPreset; controls: RefObject<OrbitControlsImpl | null> }) {
   const camera = useThree((state) => state.camera) as THREE.PerspectiveCamera
   const flight = useRef<Flight | null>(null)
   const hasFlown = useRef(false)
 
+  const previous = useRef<Mode>(null)
+  const angle = useRef(0)
+  const orbiting = useRef(false)
+  const aroundStage = useRef(false)
   useEffect(() => {
     const view = seatView(seat)
     const first = !hasFlown.current
@@ -53,18 +63,30 @@ function SeatCamera({ seat, controls }: { seat: SeatPreset; controls: RefObject<
     const skipFlight =
       new URLSearchParams(window.location.search).get('fly') === '0' ||
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    orbiting.current = !!(previous.current && mode)
+    aroundStage.current = !!(previous.current || mode)
+    previous.current = mode
+    const face = mode === '近颜'
+    const distance = face ? 1.52 : 4.75
+    const height = floor + (face ? 1.47 : .84)
+    angle.current = Math.atan2(camera.position.x, camera.position.z)
+    const target = first || !controls.current ? FLY_START_TARGET.clone() : controls.current.target.clone()
+    // Extend the seat's short look-around vector before blending eye lines.
+    if (target.distanceTo(camera.position) < .2) {
+      target.sub(camera.position).normalize().multiplyScalar(camera.position.length()).add(camera.position)
+    }
     flight.current = {
       elapsed: 0,
-      duration: skipFlight ? 0 : FLY_SECONDS,
+      duration: skipFlight ? 0 : orbiting.current ? .85 : FLY_SECONDS,
       fromPosition: first ? FLY_START.clone() : camera.position.clone(),
-      fromTarget: first || !controls.current ? FLY_START_TARGET.clone() : controls.current.target.clone(),
+      fromTarget: target,
       fromFov: camera.fov,
-      toPosition: new THREE.Vector3(...view.eye),
-      toTarget: new THREE.Vector3(...view.target),
-      toFov: camera.aspect < 1 ? view.portraitFov : view.fov,
-      lookAround: view.lookAround,
+      toPosition: mode ? new THREE.Vector3(0, height + (face ? .06 : .28), mode === '背面' ? -distance : distance) : new THREE.Vector3(...view.eye),
+      toTarget: mode ? new THREE.Vector3(0,height,0) : new THREE.Vector3(...view.target),
+      toFov: mode ? 28 : camera.aspect < 1 ? view.portraitFov : view.fov,
+      lookAround: !mode && view.lookAround,
     }
-  }, [seat, camera, controls])
+  }, [seat, camera, controls, mode, preset])
 
   useFrame((_, delta) => {
     const active = flight.current
@@ -72,6 +94,8 @@ function SeatCamera({ seat, controls }: { seat: SeatPreset; controls: RefObject<
     if (!active || !orbit) return
 
     orbit.enabled = false
+    orbit.minDistance = 0
+    orbit.maxDistance = Infinity
     // The polar limits would otherwise snap a floor camera that looks upward.
     orbit.minPolarAngle = 0.02
     orbit.maxPolarAngle = Math.PI - 0.02
@@ -79,6 +103,14 @@ function SeatCamera({ seat, controls }: { seat: SeatPreset; controls: RefObject<
     const progress = active.duration > 0 ? Math.min(active.elapsed / active.duration, 1) : 1
     const eased = easeInOutCubic(progress)
     camera.position.lerpVectors(active.fromPosition, active.toPosition, eased)
+    if (aroundStage.current) {
+      const dest = Math.atan2(active.toPosition.x, active.toPosition.z)
+      const deltaAngle = dest - angle.current
+      const yaw = angle.current + eased * Math.atan2(Math.sin(deltaAngle), Math.cos(deltaAngle))
+      const radius = THREE.MathUtils.lerp(Math.hypot(active.fromPosition.x, active.fromPosition.z), Math.hypot(active.toPosition.x, active.toPosition.z), eased)
+      camera.position.x = Math.sin(yaw)*radius
+      camera.position.z = Math.cos(yaw)*radius
+    }
     orbit.target.lerpVectors(active.fromTarget, active.toTarget, eased)
     camera.fov = THREE.MathUtils.lerp(active.fromFov, active.toFov, eased)
     camera.updateProjectionMatrix()
@@ -89,7 +121,14 @@ function SeatCamera({ seat, controls }: { seat: SeatPreset; controls: RefObject<
       orbit.enablePan = !active.lookAround
       orbit.enableZoom = !active.lookAround
       orbit.rotateSpeed = active.lookAround ? 0.45 : 1
-      if (active.lookAround) {
+      if (mode) {
+        orbit.enablePan = false
+        orbit.minDistance = .75
+        orbit.maxDistance = 6
+        orbit.minPolarAngle = .8
+        orbit.maxPolarAngle = 1.69
+        orbit.rotateSpeed = .55
+      } else if (active.lookAround) {
         const forward = active.toTarget.clone().sub(active.toPosition).normalize()
         orbit.target.copy(active.toPosition).addScaledVector(forward, LOOK_RADIUS)
       } else {
@@ -149,7 +188,7 @@ function StaticShadows({ quality }: { quality: QualitySettings }) {
 /** Local reflection probe rendered once; replaces the CDN-hosted HDR preset. */
 function StageProbe() {
   return (
-    <Environment frames={1} resolution={64}>
+    <Environment environmentIntensity={.38} frames={1} resolution={64}>
       <color attach="background" args={['#04050a']} />
       <Lightformer form="rect" intensity={3.2} color="#6f93ff" position={[0, 14, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[36, 20, 1]} />
       <Lightformer form="rect" intensity={1.4} color="#b58cff" position={[0, 6, 40]} rotation={[0, Math.PI, 0]} scale={[60, 8, 1]} />
@@ -170,15 +209,15 @@ function Sky() {
 }
 
 /** Shared stage is photo-grounded; the bowl stays a non-metric placeholder until cited. */
-export function Scene({ venue, seat, quality, onFpsHint }: Props) {
+export function Scene({ preset, mode, ready, enter, report, venue, seat, quality, onFpsHint }: Props) {
   const controls = useRef<OrbitControlsImpl>(null)
   return (
     <>
       <color attach="background" args={['#0b0c12']} />
-      <fog attach="fog" args={['#0b0c12', 90, 260]} />
+      <fog attach="fog" args={mode ? ['#100f24', 30, 135] : ['#0b0c12', 90, 260]} />
       <Sky />
       {/* Night show: emissives and baked spill carry the image; realtime light stays dim. */}
-      <hemisphereLight args={['#5f73c8', '#141022', 0.45]} />
+      <hemisphereLight args={['#5f73c8', '#141022', 0.32]} />
       <directionalLight
         castShadow={quality.shadows}
         position={[0, 24, 70]}
@@ -196,12 +235,13 @@ export function Scene({ venue, seat, quality, onFpsHint }: Props) {
       />
       <SharedStage kitId="joker_xue_2026" quality={quality} />
       <BowlPlaceholder venue={venue} quality={quality} />
-      <OrbitControls ref={controls} target={[0, 6, 0]} />
-      <SeatCamera seat={seat} controls={controls} />
+      <Performer active={!!mode} ready={!!mode && ready} enter={enter} report={report} />
+      <OrbitControls ref={controls} enableDamping dampingFactor={.12} />
+      <SeatCamera preset={preset} mode={mode} seat={seat} controls={controls} />
       <FpsMonitor tier={quality.tier} onFps={onFpsHint} />
       {quality.shadows ? <StaticShadows quality={quality} /> : null}
       {quality.env ? <StageProbe /> : null}
-      {quality.postFx ? (
+      {quality.postFx && !mode ? (
         <Suspense fallback={null}>
           <PostFx msaa={quality.msaa} />
         </Suspense>

@@ -88,7 +88,7 @@ const canopyOuter = roundedRect(CANOPY.width, CANOPY.depth, CANOPY.radius)
 const grassOuter = roundedRect(GRASS.width, GRASS.depth, GRASS.radius)
 
 const deckRingGeometry = ring(deckOuter, deckInner, DECK.height)
-const deckFloorGeometry = extrude(deckInner, DECK.height * 0.7)
+const deckFloorGeometry = extrude(deckInner, DECK.height)
 const deckRimGeometry = ring(roundedRect(DECK.width + 0.2, DECK.depth + 0.2, DECK.radius + 0.1), roundedRect(DECK.width - 0.24, DECK.depth - 0.24, DECK.radius - 0.12), 0.18)
 const canopyGeometry = extrude(canopyOuter, CANOPY.height)
 const canopyRimGeometry = ring(roundedRect(CANOPY.width + 0.2, CANOPY.depth + 0.2, CANOPY.radius + 0.1), roundedRect(CANOPY.width - 0.8, CANOPY.depth - 0.8, CANOPY.radius - 0.4), 0.25)
@@ -414,7 +414,7 @@ function Beams({ count, map }: { count: number; map: THREE.Texture }) {
 
   return (
     <instancedMesh key={count} ref={ref} args={[geometry, undefined, count]} frustumCulled={false}>
-      <meshBasicMaterial map={map} transparent opacity={0.16} side={THREE.DoubleSide} depthWrite={false} blending={THREE.AdditiveBlending} fog={false} />
+      <meshBasicMaterial map={map} transparent opacity={0.065} side={THREE.DoubleSide} depthWrite={false} blending={THREE.AdditiveBlending} fog={false} />
     </instancedMesh>
   )
 }
@@ -493,7 +493,7 @@ function FanBeams({ count }: { count: number }) {
         uniform vec3 uColor; varying float vAlong, vAcross;
         void main() {
           float edge = 1.0 - abs(vAcross);
-          gl_FragColor = vec4(uColor, pow(1.0 - vAlong, 1.5) * smoothstep(0.0, 0.14, vAlong) * edge * edge * 0.5);
+          gl_FragColor = vec4(uColor, pow(1.0 - vAlong, 1.5) * smoothstep(0.0, 0.14, vAlong) * edge * edge * 0.24);
         }`,
     })
     return { geometry: next, material: shader }
@@ -601,7 +601,7 @@ function useLedPhotos(kitId: string, size: number, photos: 2 | 4, anisotropy: nu
 
 /** Keyed on the texture: three only recompiles a map-less material when it is replaced. */
 function ScreenMaterial({ map, attach }: { map: THREE.Texture | undefined; attach?: string }) {
-  return <meshBasicMaterial key={map?.uuid ?? 'dark'} attach={attach} map={map ?? null} color={map ? '#ffffff' : '#05060b'} toneMapped={false} />
+  return <meshBasicMaterial key={map?.uuid ?? 'dark'} attach={attach} map={map ?? null} color={map ? [1.06,1.12,1.24] : '#05060b'} toneMapped={false} />
 }
 
 /** Low tier keeps one screen per diagonal instead of all four. */
@@ -701,19 +701,33 @@ export function SharedStage({ kitId, quality }: { kitId: 'joker_xue_2026'; quali
       {quality.grassTufts > 0 ? <Grass count={quality.grassTufts} /> : null}
 
       <mesh geometry={deckRingGeometry} castShadow receiveShadow>
-        <meshStandardMaterial attach="material-0" color="#2a2d36" map={textures.plate} roughness={0.9} metalness={0.2} envMapIntensity={0.25} />
+        <meshStandardMaterial attach="material-0" color="#2a2d36" map={textures.plate} roughnessMap={textures.plate} roughness={0.62} metalness={0.72} envMapIntensity={0.1} />
         <meshStandardMaterial attach="material-1" map={textures.fascia} roughness={0.7} metalness={0.2} envMapIntensity={0.25} />
       </mesh>
       <mesh geometry={deckFloorGeometry} receiveShadow>
         {/* Polished show floor: the LED spill is baked, the probe adds real sheen. */}
-        <meshStandardMaterial color="#07090f" metalness={0.45} roughness={0.2} emissive="#ffffff" emissiveMap={textures.deckGlow} emissiveIntensity={0.55} />
+        <meshStandardMaterial key={photos?.faces.front.uuid} onBeforeCompile={polish(photos?.faces.front ?? textures.deckGlow)} color="#0c0c14" metalness={0.66} roughness={0.48} roughnessMap={textures.plate} envMapIntensity={0.055} emissive="#ffffff" emissiveMap={textures.deckGlow} emissiveIntensity={0.045} />
       </mesh>
       <mesh geometry={deckRimGeometry} position={[0, DECK.height, 0]}>
         <meshBasicMaterial color={[0.9, 1.3, 2]} toneMapped={false} />
       </mesh>
 
+      {[0,1,2,3].map(i=><group key={i} rotation={[0,i*Math.PI/2,0]}><FollowSpots /></group>)}
+      <pointLight position={[0,5,1]} intensity={12} distance={8} color="#ffe3cc" />
+      <pointLight position={[0,4,-2]} intensity={9} distance={9} color="#729cff" />
+      {[-1,1].flatMap(x=>[-1,1].map(z=>
+        <group key={x+','+z} position={[x*14,6.2,z*6]} rotation={[0,Math.atan2(-x,-z),0]}>
+          <mesh>
+            <planeGeometry args={[3.1,7.48]} />
+            <ScreenMaterial map={photos?.imag[x===z?0:1]} />
+          </mesh>
+          {[-1,1].map(side=><mesh key={side} position={[side*1.75,0,0]}>
+            <boxGeometry args={[.085,7.48,.085]} />
+            <meshBasicMaterial color={[.56,.84,2]} />
+          </mesh>)}
+        </group>))}
       <BoxInstances boxes={steel} castShadow>
-        <meshStandardMaterial color="#14161f" metalness={0.5} roughness={0.42} />
+        <meshStandardMaterial envMapIntensity={.36} color="#424451" metalness={0.84} roughness={0.82} roughnessMap={textures.plate} />
       </BoxInstances>
       <BoxInstances boxes={cases} castShadow>
         <meshStandardMaterial color="#101218" metalness={0.2} roughness={0.7} />
@@ -732,7 +746,7 @@ export function SharedStage({ kitId, quality }: { kitId: 'joker_xue_2026'; quali
       </BoxInstances>
 
       <mesh geometry={canopyGeometry} position={[0, CANOPY.bottom, 0]} castShadow>
-        <meshStandardMaterial color="#12141c" metalness={0.4} roughness={0.45} />
+        <meshStandardMaterial envMapIntensity={.22} color="#292933" metalness={0.81} roughness={0.88} roughnessMap={textures.plate} />
       </mesh>
       <mesh geometry={canopyRimGeometry} position={[0, CANOPY.bottom, 0]}>
         <meshBasicMaterial color={[2.2, 1.7, 3]} toneMapped={false} />
@@ -753,4 +767,66 @@ export function SharedStage({ kitId, quality }: { kitId: 'joker_xue_2026'; quali
       {quality.hazeCards > 0 ? <Haze count={quality.hazeCards} map={textures.haze} /> : null}
     </group>
   )
+}
+
+/** Crossed curtains of light. Each ribbon widens and fades toward the deck. */
+function FollowSpots() {
+  const material = useRef<THREE.ShaderMaterial>(null)
+  useFrame(({clock}) => {
+    if(material.current) material.current.uniforms.time.value = clock.elapsedTime
+  })
+  const uniforms = useMemo(()=>({time:{value:0}}),[])
+  return <mesh position={[0,6.18,0]} frustumCulled={false}>
+    <planeGeometry args={[1,1,1,1]} />
+    <shaderMaterial ref={material} uniforms={uniforms} transparent side={THREE.DoubleSide}
+      depthWrite={false} blending={THREE.AdditiveBlending}
+      vertexShader={`
+        varying vec2 v;
+        uniform float time;
+        void main(){
+          v=uv;
+          vec3 p = position;
+          p.y *= 7.55;
+          p.x *= mix(4.6,.45,v.y);
+          p.x += mix(sin(time*.47)*.65,6.,v.y);
+          p.z = -v.y*4.;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+        }`}
+      fragmentShader={`
+        varying vec2 v;
+        void main(){
+          float a=pow(max(0.,sin(v.x*3.14159)),3.)*(.05+.32*v.y*v.y);
+          gl_FragColor=vec4(.52,.68,1.,a);
+        }`}/>
+  </mesh>
+}
+
+// Approximate the suspended screen's reflection with a ray-box intersection.
+// No second scene render or offscreen framebuffer is needed on mobile.
+function polish(screen: THREE.Texture) {
+  return (shader: THREE.WebGLProgramParametersWithUniforms) => {
+    shader.uniforms.screenPhoto = { value: screen }
+    shader.vertexShader = 'varying vec3 deckPoint;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\n deckPoint = position;')
+    shader.fragmentShader = 'varying vec3 deckPoint; uniform sampler2D screenPhoto;\n' + shader.fragmentShader.replace(
+      '#include <opaque_fragment>', `
+      vec2 p = deckPoint.xz;
+      vec3 ray = reflect(normalize(deckPoint-cameraPosition),vec3(0.,1.,0.));
+      vec2 hit = (sign(ray.xz)*vec2(18.,10.)-p)/(ray.xz+vec2(.00001));
+      vec3 q = deckPoint+ray*min(hit.x,hit.y);
+      float u = hit.x<hit.y ? q.z/20. : q.x/36.;
+      float v = (q.y-10.)/13.;
+      float grain = fract(sin(dot(floor(p*vec2(75.,220.)),vec2(32.7,17.1)))*438.41);
+      vec3 led = texture2D(screenPhoto,vec2(.5+u,v+grain*.018),2.).rgb;
+      outgoingLight *= .38;
+      outgoingLight += led*.24*smoothstep(-.06,.06,v)*(1.-smoothstep(.94,1.06,v));
+      vec2 seam = abs(fract(p/1.5+.5)-.5);
+      vec2 line = 1.-smoothstep(vec2(0.),fwidth(p)*.7+.0018,seam);
+      outgoingLight *= .84+.16*grain-.38*max(line.x,line.y);
+      float r = length(p);
+      outgoingLight += vec3(.21,.19,.26)*(1.-smoothstep(.5,1.45,r))*(.8+grain*.2);
+      float shadow = length((p-vec2(0.,.04))*vec2(1.,1.8));
+      outgoingLight *= .035+.965*smoothstep(.2,.62,shadow);
+      #include <opaque_fragment>`)
+  }
 }

@@ -204,3 +204,39 @@ export function crowdGlowTexture(size: number, innerFraction: number) {
   texture.colorSpace = THREE.SRGBColorSpace
   return texture
 }
+
+/** Repeat one sector around the arena. Aisles and balcony lips interrupt the rows. */
+export function standsTexture() {
+  const rand = seededRandom(91)
+  const tex = paint(2048, 768, (ctx,w,h) => {
+    const wash = ctx.createLinearGradient(0,0,0,h)
+    wash.addColorStop(0,'#160f23')
+    wash.addColorStop(.55,'#382558')
+    wash.addColorStop(1,'#251832')
+    ctx.fillStyle = wash
+    ctx.fillRect(0,0,w,h)
+    for(let i=0;i<44000;i++) {
+      const x = rand()*w
+      const y = rand()*h
+      if(x%256 < 15 || y%256 < 40) continue
+      ctx.fillStyle = ['#0c0818','#110f22','#916ae7','#bc87fc','#ffd4fb','#689aff'][Math.floor(rand()**1.8*6)]
+      ctx.globalAlpha = .25+rand()*.75
+      ctx.fillRect(x,y,1+rand()*4,2+rand()*6)
+    }
+    ctx.globalAlpha=1
+    for(let y=0;y<h;y+=256) {
+      ctx.fillStyle='#100d1d'
+      ctx.fillRect(0,y,w,31)
+      ctx.fillStyle='#ae99ec'
+      ctx.fillRect(0,y+29,w,2)
+      for(let x=0;x<w;x+=32) {
+        ctx.fillStyle=rand()>.4?'#ffe3be':'#685d98'
+        ctx.fillRect(x,y+20,14,3)
+      }
+    }
+  })
+  tex.colorSpace=THREE.SRGBColorSpace
+  tex.wrapS=THREE.RepeatWrapping
+  tex.repeat.x=7
+  return tex
+}

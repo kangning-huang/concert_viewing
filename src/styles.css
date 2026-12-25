@@ -396,3 +396,26 @@ button:focus-visible {
     text-align: center;
   }
 }
+
+.zoom, .return, .angles, .loading {
+  position: absolute;
+  z-index: 11;
+  top: calc(20px + var(--safe-t));
+  background: #0b0c1dcc;
+  backdrop-filter: blur(16px);
+  border: 1px solid #ffffff40;
+  box-shadow: 0 5px 26px #03041755;
+  border-radius: 40px;
+  padding: 12px 20px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.zoom { right: 20px; background: linear-gradient(115deg,#fff,#cec5ff); color: #16102c; font-weight: 650 }
+.zoom:hover { box-shadow: 0 0 26px #aa95ff99 }
+.return { left: 20px }
+.angles, .loading { left: 50%; transform: translateX(-50%); top: auto; bottom: calc(20px + var(--safe-b)); padding: 4px }
+.angles button { padding: 9px 24px; border-radius: 22px }
+.angles button[aria-pressed=true] { background: #f2efff; color: #151428 }
+.loading { bottom: 45%; padding: 14px 22px }
+.hud-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none }
+.chip { flex-shrink: 0 }

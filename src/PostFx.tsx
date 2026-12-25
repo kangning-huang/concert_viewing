@@ -18,7 +18,7 @@ export default function PostFx({ msaa }: { msaa: number }) {
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: msaa })
     const next = new EffectComposer(gl, target)
     next.addPass(new RenderPass(scene, camera))
-    next.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.34, 0.55, 0.92))
+    next.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.23, 0.47, 0.97))
     next.addPass(new OutputPass())
     return next
   }, [gl, scene, camera, msaa])
@@ -28,7 +28,10 @@ export default function PostFx({ msaa }: { msaa: number }) {
     composer.setSize(size.width, size.height)
   }, [composer, dpr, size])
 
-  useEffect(() => () => composer.dispose(), [composer])
+  useEffect(() => () => {
+    composer.passes.forEach(pass => pass.dispose())
+    composer.dispose()
+  }, [composer])
 
   // Priority > 0 takes over from R3F's default render.
   useFrame((_, delta) => composer.render(delta), 1)
